@@ -7,9 +7,8 @@ export const ACL_ADDRESS = "0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D" as const
 export const CHAIN_ID = 11155111;
 export const CHAIN_ID_HEX = "0xaa36a7";
 export const READ_RPC = import.meta.env.VITE_READ_RPC ?? "https://ethereum-sepolia-rpc.publicnode.com";
-export const EXPLORER = "https://sepolia.etherscan.io";
-/** Shows the source verified on Sourcify and a read tab for our own contracts. */
-export const SOURCE_EXPLORER = "https://eth-sepolia.blockscout.com";
+/** Blockscout shows the source verified on Sourcify, decodes our calls and events, and has read tabs. */
+export const EXPLORER = "https://eth-sepolia.blockscout.com";
 export const REPO_URL = "https://github.com/bohanxu-collab/outguess";
 export const ENTRY_FEE = 10_000_000n;
 export const CHIP_DECIMALS = 6;

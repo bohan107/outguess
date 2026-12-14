@@ -164,7 +164,8 @@ KMS enforces) and refuses both: the pick is not public, and your address is not 
   again for the public decryption of the round's two handles and compares it with `clearTarget` and `clearPoints` stored
   onchain. If you played that round and have not claimed yet, the app shows **Claim first, then verify the ball.**
   (except in a refund round, where everyone gets their stake back) instead. The round view also links the round's
-  **close tx** and **settle tx** on Etherscan, where you can read the `RoundClosed` and `RoundSettled` events.
+  **close tx** and **settle tx** on Blockscout, which has the verified source and decodes the `RoundClosed` and
+  `RoundSettled` events.
 - **Check who can read the picks.** See [Check the ACL yourself](#check-the-acl-yourself-no-wallet-zero-gas).
 
 ## How a round flows
@@ -270,6 +271,8 @@ frontend/src/
 
 ## Run it
 
+Needs Node 22 or later (the Zama SDK requires it).
+
 ```bash
 npm install
 npm run compile
@@ -301,18 +304,23 @@ Deploy to Sepolia:
 
 ```bash
 npx hardhat vars set MNEMONIC          # deployer with Sepolia ETH
-npx hardhat deploy --network sepolia
-node scripts/verify-sourcify.mjs       # publish the source on Sourcify (no API key needed)
+npx hardhat deploy --network sepolia   # add --reset to deploy both contracts again (see below)
+npm run verify:sepolia                 # publish the source on Sourcify (no API key needed)
 node scripts/e2e-sepolia.mjs           # plays two solo rounds end to end on Sepolia (as account 0, the deployer)
 node scripts/e2e-sepolia.mjs --live    # plays one live round with accounts 0 and 1 (see below)
 ```
+
+`deployments/sepolia` holds the live deployment, so running the deploy again reuses it. cCHIP's minter can be set only
+once, so if the game would be deployed again while cCHIP already mints for the old one, the deploy script stops and asks
+for `--reset`, which deploys both contracts again.
 
 `node scripts/e2e-sepolia.mjs --live` plays one live round with two players, accounts 0 and 1 of the same mnemonic. Both
 join, the script waits for the timer, closes the round, settles and claims for both, and each account decrypts only its
 own result.
 
-- Each account needs about 0.01 Sepolia ETH for gas. The script never sends ETH: if an account has too little, it prints
-  that account's address and stops. Send it Sepolia ETH yourself, then run the script again.
+- Each account needs a little Sepolia ETH for gas. The script works out how much from the current gas price and never
+  sends ETH: if an account has too little, it prints that account's address and the amount, and stops. Send it Sepolia
+  ETH yourself, then run the script again.
 - If account 0 owns the game, the script shortens the live round to 60 seconds for this round, then sets the old length
   back once both players have joined. Otherwise the round runs for the current length (5 minutes by default).
 

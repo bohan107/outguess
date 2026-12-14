@@ -303,13 +303,41 @@ export async function waitRound(roundId: number, minStatus: number) {
   return toRound(r);
 }
 
+/** A join that becomes the 13th closes the round in the same transaction: about 13M gas instead of about 3M. */
+const JOIN_AND_CLOSE_GAS = 15_000_000n;
+/** From this many humans already in the round, other joins landing first could make this one the 13th. */
+const NEAR_FULL_HUMANS = 9;
+/** 2^24, the per-transaction gas cap of EIP-7825: stay under it in case Sepolia enforces it. */
+const TX_GAS_CAP = 16_777_216n;
+
+/**
+ * Gas limit for joinLive. Its cost depends on the round when the transaction lands, not when it was estimated: if
+ * other players join first, this entry can be the 13th and close the round (JOIN_AND_CLOSE_GAS), and if the round
+ * closes first, this join opens a new one (a little more than a plain join). The wallet would otherwise get the bare
+ * estimate, so add headroom, and cover the auto-close near a full round. Gas a transaction does not use is not charged.
+ */
+async function joinGasLimit(game: Contract, handle: string, inputProof: string): Promise<bigint> {
+  const estimate: bigint = await game.joinLive.estimateGas(handle, inputProof);
+  let limit = (estimate * 5n) / 4n;
+  try {
+    const open = Number(await game.liveRound());
+    if (open !== 0 && (await getRound(open)).humans >= NEAR_FULL_HUMANS && limit < JOIN_AND_CLOSE_GAS)
+      limit = JOIN_AND_CLOSE_GAS;
+  } catch {
+    // Could not read the round: the estimate plus headroom still covers a join that does not close it.
+  }
+  if (limit > TX_GAS_CAP) limit = estimate > TX_GAS_CAP ? estimate : TX_GAS_CAP;
+  return limit;
+}
+
 export async function joinLive(pick: number, player: string, progress: Progress) {
   progress(0, { state: "active", detail: "Generating ciphertext + ZK proof" });
   const enc = await encryptMove(pick, player);
   progress(0, { state: "done", detail: "Encrypted locally" });
   const game = await gameWrite();
+  const gasLimit = await joinGasLimit(game, enc.handle, enc.inputProof);
   progress(1, { state: "active", detail: "Confirm in your wallet" });
-  const tx = await game.joinLive(enc.handle, enc.inputProof);
+  const tx = await game.joinLive(enc.handle, enc.inputProof, { gasLimit });
   progress(1, { detail: "Waiting for confirmation…", tx: tx.hash });
   const rc = await tx.wait();
   const roundId = roundIdFrom(game, rc);

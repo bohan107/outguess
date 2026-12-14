@@ -3,7 +3,7 @@
   "description": "Outguess: a confidential red/green wheel game with an encrypted ball and a points-weighted pot, built on FHEVM. Independent community project, not affiliated with Zama.",
   "version": "0.4.1",
   "engines": {
-    "node": ">=20",
+    "node": ">=22",
     "npm": ">=7.0.0"
   },
   "license": "MIT",
@@ -68,7 +68,7 @@
     "chain": "hardhat node --network hardhat --no-deploy",
     "deploy:localhost": "hardhat deploy --network localhost",
     "deploy:sepolia": "hardhat deploy --network sepolia",
-    "verify:sepolia": "hardhat verify --network sepolia",
+    "verify:sepolia": "node scripts/verify-sourcify.mjs",
     "export-abi": "node scripts/export-abi.mjs"
   },
   "overrides": {

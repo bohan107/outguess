@@ -6,8 +6,9 @@
 // --live: plays one live round with two humans, accounts 0 and 1 of the same hardhat-vars mnemonic:
 // both join the live round -> wait for the deadline -> close (bots fill the crowd, the ball drops) ->
 // public-decrypt ball + total points (KMS proof) -> settle -> both claim -> each user-decrypts only their own result.
-//   - This script never sends ETH. If account 0 or 1 has less than MIN_GAS_ETH of Sepolia ETH, it prints the
-//     account's address and exits: send Sepolia ETH to that address yourself, then run it again.
+//   - This script never sends ETH. If account 0 or 1 has less Sepolia ETH than one live round can need at the current
+//     gas price (LIVE_GAS_BUDGET, twice over), it prints the account's address and the amount, and exits: send
+//     Sepolia ETH to that address yourself, then run it again.
 //   - If account 0 owns the game, it first calls setLiveDuration(60) so the round lasts 60 s instead of 5 min,
 //     then sets the old length back as soon as the round is open (the open round keeps its 60 s deadline).
 //     If account 0 is not the owner, the round runs for the current length.
@@ -21,7 +22,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Contract, HDNodeWallet, JsonRpcProvider, formatEther, parseEther } from "ethers";
+import { Contract, HDNodeWallet, JsonRpcProvider, formatEther } from "ethers";
 import { ZamaSDK } from "@zama-fhe/sdk";
 import { createConfig } from "@zama-fhe/sdk/ethers";
 import { node, sepolia } from "@zama-fhe/sdk/node";
@@ -30,7 +31,12 @@ const RPC = process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicn
 const args = process.argv.slice(2);
 const LIVE = args.includes("--live");
 const accountIndex = Number(args.find((a) => !a.startsWith("--")) ?? 0);
-const MIN_GAS_ETH = parseEther("0.01"); // rough gas budget per account for one live round
+// Gas one live round can use per account: account 0 joins, may close a stale round first, closes, settles and claims,
+// and sets the round length twice; account 1 claims from the faucet, joins and claims. The script needs twice that at
+// the current max fee per gas.
+const LIVE_GAS_BUDGET = [26_000_000n, 8_000_000n];
+// A join that becomes the 13th closes the round in the same transaction (about 13M gas instead of about 3M).
+const JOIN_AND_CLOSE_GAS = 15_000_000n;
 
 function mnemonic() {
   for (const f of [
@@ -101,14 +107,21 @@ const POINTS = (pick, ball) => {
 async function balance(p) {
   const h = await p.chip.confidentialBalanceOf(p.wallet.address);
   if (/^0x0+$/.test(h)) return 0n;
-  const bal = await retry(() => p.sdk.decryption.decryptValues([{ encryptedValue: h, contractAddress: chipDep.address }]), "balance decrypt");
+  const bal = await retry(
+    () => p.sdk.decryption.decryptValues([{ encryptedValue: h, contractAddress: chipDep.address }]),
+    "balance decrypt",
+  );
   return BigInt(bal[h] ?? bal[h.toLowerCase()]);
 }
 
 /** One permit covers user decryption on both contracts (as in the frontend); the first faucet also authorizes the game. */
 async function setup(p) {
-  if (!(await p.sdk.permits.hasPermit([gameDep.address, chipDep.address]))) await p.sdk.permits.grantPermit([gameDep.address, chipDep.address]);
-  const [op, last] = await Promise.all([p.chip.isOperator(p.wallet.address, gameDep.address), p.chip.lastFaucetClaim(p.wallet.address)]);
+  if (!(await p.sdk.permits.hasPermit([gameDep.address, chipDep.address])))
+    await p.sdk.permits.grantPermit([gameDep.address, chipDep.address]);
+  const [op, last] = await Promise.all([
+    p.chip.isOperator(p.wallet.address, gameDep.address),
+    p.chip.lastFaucetClaim(p.wallet.address),
+  ]);
   if (!op || last === 0n) {
     const tx = await p.chip.faucet();
     await tx.wait();
@@ -122,7 +135,10 @@ async function ensureStake(p) {
   if (bal >= 10_000_000n) return;
   const last = await p.chip.lastFaucetClaim(p.wallet.address);
   const now = BigInt(Math.floor(Date.now() / 1000));
-  if (last !== 0n && now < last + 3600n) throw new Error(`${p.tag}insufficient cCHIP (${Number(bal) / 1e6}); faucet available in ${(last + 3600n - now) / 60n} min`);
+  if (last !== 0n && now < last + 3600n)
+    throw new Error(
+      `${p.tag}insufficient cCHIP (${Number(bal) / 1e6}); faucet available in ${(last + 3600n - now) / 60n} min`,
+    );
   const tx = await p.chip.faucet();
   await tx.wait();
   log(`${p.tag}  balance ${Number(bal) / 1e6} cCHIP was below the stake: faucet claimed (tx ${tx.hash})`);
@@ -146,7 +162,8 @@ async function decryptMine(p, id) {
 }
 
 function checkPoints(p, got, want) {
-  if (got === 0 && want > 0) throw new Error(`${p.tag}stake did not arrive (insufficient cCHIP?): got 0 points, want ${want}`);
+  if (got === 0 && want > 0)
+    throw new Error(`${p.tag}stake did not arrive (insufficient cCHIP?): got 0 points, want ${want}`);
   if (got !== want) throw new Error(`${p.tag}points mismatch: got ${got}, want ${want}`);
 }
 
@@ -158,7 +175,9 @@ async function playOne(p, pick) {
   log(`  playSolo tx ${tx.hash}`);
   const rc = await tx.wait();
   const id = await roundIdFrom(p.game, rc);
-  log(`  round #${id}: joined, 6 bots added, encrypted ball dropped and every pick scored in one tx, gas ${rc.gasUsed}`);
+  log(
+    `  round #${id}: joined, 6 bots added, encrypted ball dropped and every pick scored in one tx, gas ${rc.gasUsed}`,
+  );
 
   const handles = await p.game.revealHandles(id);
   const pub = await retry(() => p.sdk.decryption.decryptPublicValues([...handles]), "public decrypt");
@@ -170,7 +189,9 @@ async function playOne(p, pick) {
 
   const r = await p.game.getRound(id);
   const mine = await decryptMine(p, id);
-  log(`  RESULT ball=${r.clearTarget} totalPoints=${r.clearPoints} pointValue=${Number(r.pointValue) / 1e6} refund=${r.refund}`);
+  log(
+    `  RESULT ball=${r.clearTarget} totalPoints=${r.clearPoints} pointValue=${Number(r.pointValue) / 1e6} refund=${r.refund}`,
+  );
   log(`  MINE pick=${mine.pick} points=${mine.points} payout=${Number(mine.payout) / 1e6} cCHIP`);
   checkPoints(p, Number(mine.points), POINTS(pick, Number(r.clearTarget)));
 }
@@ -228,12 +249,15 @@ async function playLiveRound() {
   log(`game ${gameDep.address}, chip ${chipDep.address}`);
 
   // This script never sends ETH: stop with a clear message if an account cannot pay its gas.
-  for (const p of players) {
+  const fees = await provider.getFeeData();
+  const feePerGas = fees.maxFeePerGas ?? fees.gasPrice ?? 0n;
+  for (const [i, p] of players.entries()) {
     const eth = await provider.getBalance(p.wallet.address);
-    if (eth < MIN_GAS_ETH) {
+    const needed = LIVE_GAS_BUDGET[i] * feePerGas * 2n;
+    if (eth < needed) {
       console.log(
         `\nAccount ${p.index} (${p.wallet.address}) has ${formatEther(eth)} Sepolia ETH.\n` +
-          `It needs about ${formatEther(MIN_GAS_ETH)} Sepolia ETH to pay gas in a live round.\n` +
+          `At the current gas price it needs about ${formatEther(needed)} Sepolia ETH to pay gas in a live round.\n` +
           `Send Sepolia ETH to ${p.wallet.address} (from a Sepolia faucet or another account), then run this again.\n` +
           `This script does not send ETH.`,
       );
@@ -282,7 +306,14 @@ async function playLiveRound() {
         if (id !== open) throw new Error(`the two accounts are in different rounds (#${id} and #${open})`);
         continue;
       }
-      const tx = await p.game.joinLive(encs[i].encryptedValues[0], encs[i].inputProof);
+      // Headroom like the frontend: a join can open a new round, or become the 13th and close it, depending on what
+      // lands first.
+      const handle = encs[i].encryptedValues[0];
+      const estimate = await p.game.joinLive.estimateGas(handle, encs[i].inputProof);
+      const humans = open === 0 ? 0 : Number((await p.game.getRound(open)).humans);
+      const headroom = (estimate * 5n) / 4n;
+      const gasLimit = humans >= 9 && headroom < JOIN_AND_CLOSE_GAS ? JOIN_AND_CLOSE_GAS : headroom;
+      const tx = await p.game.joinLive(handle, encs[i].inputProof, { gasLimit });
       log(`${p.tag}joinLive tx ${tx.hash}`);
       const rc = await tx.wait();
       const joined = await roundIdFrom(p.game, rc);
@@ -347,13 +378,16 @@ async function playLiveRound() {
   }
 
   const r = await p0.game.getRound(id);
-  log(`RESULT round #${id} humans=${r.humans} bots=${r.bots} ball=${r.clearTarget} totalPoints=${r.clearPoints} pointValue=${Number(r.pointValue) / 1e6} refund=${r.refund}`);
+  log(
+    `RESULT round #${id} humans=${r.humans} bots=${r.bots} ball=${r.clearTarget} totalPoints=${r.clearPoints} pointValue=${Number(r.pointValue) / 1e6} refund=${r.refund}`,
+  );
 
   // Each account user-decrypts only its own entry.
   for (const [i, p] of players.entries()) {
     const mine = await decryptMine(p, id);
     log(`${p.tag}MINE pick=${mine.pick} points=${mine.points} payout=${Number(mine.payout) / 1e6} cCHIP`);
-    if (joinedNow[i] && Number(mine.pick) !== picks[i]) throw new Error(`${p.tag}pick mismatch: got ${mine.pick}, want ${picks[i]}`);
+    if (joinedNow[i] && Number(mine.pick) !== picks[i])
+      throw new Error(`${p.tag}pick mismatch: got ${mine.pick}, want ${picks[i]}`);
     checkPoints(p, Number(mine.points), POINTS(Number(mine.pick), Number(r.clearTarget)));
   }
 }

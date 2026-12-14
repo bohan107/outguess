@@ -282,7 +282,7 @@ export function ChainView({
   const claimFirst = !!played && isClaimed === false && !round.refund;
   const pickCheck = settled && mine && mine.pick >= 1 && mine.points != null ? myPointsLine(mine, round) : null;
   const txLink = (hash: string, text: string) => (
-    <a href={`${EXPLORER}/tx/${hash}`} target="_blank" rel="noreferrer">
+    <a href={`${EXPLORER}/tx/${hash}?tab=logs`} target="_blank" rel="noreferrer">
       {text}
     </a>
   );
@@ -294,7 +294,7 @@ export function ChainView({
           <h3>What the chain sees · round #{round.id}</h3>
           <p>
             Every pick is a ciphertext handle. The ACL check below reads Zama's live{" "}
-            <a href={`${EXPLORER}/address/${ACL_ADDRESS}#readContract`} target="_blank" rel="noreferrer">
+            <a href={`${EXPLORER}/address/${ACL_ADDRESS}?tab=read_write_proxy`} target="_blank" rel="noreferrer">
               ACL contract
             </a>{" "}
             on Sepolia (free, no wallet needed).

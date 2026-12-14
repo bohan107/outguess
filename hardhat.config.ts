@@ -24,8 +24,10 @@ const config: HardhatUserConfig = {
   etherscan: {
     apiKey: vars.get("ETHERSCAN_API_KEY", ""),
   },
+  // `npx hardhat verify` only for Etherscan (needs ETHERSCAN_API_KEY). For Sourcify use `npm run verify:sepolia`
+  // (scripts/verify-sourcify.mjs): hardhat-verify 2.1 still calls Sourcify's removed v1 API.
   sourcify: {
-    enabled: true,
+    enabled: false,
   },
   gasReporter: {
     currency: "USD",

@@ -17,10 +17,10 @@ import {
   CHIP_ADDRESS,
   DISCLAIMER,
   ENTRY_FEE,
+  EXPLORER,
   GAME_ADDRESS,
   ONCHAIN_DISCLAIMER,
   REPO_URL,
-  SOURCE_EXPLORER,
 } from "./lib/config";
 import {
   claimFaucet,
@@ -116,11 +116,11 @@ export default function App() {
       <>
         {" "}
         (just read from{" "}
-        <a href={`${SOURCE_EXPLORER}/address/${GAME_ADDRESS}?tab=read_write_contract`} target="_blank" rel="noreferrer">
+        <a href={`${EXPLORER}/address/${GAME_ADDRESS}?tab=read_write_contract`} target="_blank" rel="noreferrer">
           the game
         </a>{" "}
         and{" "}
-        <a href={`${SOURCE_EXPLORER}/address/${CHIP_ADDRESS}?tab=read_write_contract`} target="_blank" rel="noreferrer">
+        <a href={`${EXPLORER}/address/${CHIP_ADDRESS}?tab=read_write_contract`} target="_blank" rel="noreferrer">
           cCHIP
         </a>{" "}
         contracts ✓).
@@ -834,11 +834,11 @@ export default function App() {
         </section>
         <div>
           Game{" "}
-          <a href={`${SOURCE_EXPLORER}/address/${GAME_ADDRESS}?tab=contract`} target="_blank" rel="noreferrer">
+          <a href={`${EXPLORER}/address/${GAME_ADDRESS}?tab=contract`} target="_blank" rel="noreferrer">
             {short(GAME_ADDRESS)}
           </a>{" "}
           · cCHIP{" "}
-          <a href={`${SOURCE_EXPLORER}/address/${CHIP_ADDRESS}?tab=contract`} target="_blank" rel="noreferrer">
+          <a href={`${EXPLORER}/address/${CHIP_ADDRESS}?tab=contract`} target="_blank" rel="noreferrer">
             {short(CHIP_ADDRESS)}
           </a>{" "}
           ·{" "}
