@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22, not 20: @zama-fhe/sdk and @zama-fhe/relayer-sdk require Node >= 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install (contracts)
+        run: npm ci
+
+      - name: Lint (solhint, eslint, prettier)
+        run: npm run lint
+
+      - name: Test (Hardhat, FHEVM mock)
+        run: npx hardhat test
+
+      - name: Install (frontend)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Type-check (frontend)
+        working-directory: frontend
+        run: npx tsc -b
+
+      - name: Build (frontend)
+        working-directory: frontend
+        run: npx vite build
