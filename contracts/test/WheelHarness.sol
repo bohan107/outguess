@@ -9,9 +9,8 @@ import {WheelScoring} from "../WheelScoring.sol";
 contract WheelHarness is ZamaEthereumConfig, WheelScoring {
     euint8[10] private _scores;
     euint8[] private _draws;
-    bytes32[2] private _randoms;
     bool private _fixed;
-    uint16[3] private _fixedRandoms; // ball, bot r1, bot r2
+    uint16[2] private _fixedRandoms; // ball, bot
 
     /// @notice Scores every pick 1..10 against an encrypted ball position, exactly as the game does.
     function scoreAll(externalEuint8 encryptedBall, bytes calldata inputProof) external {
@@ -32,32 +31,11 @@ contract WheelHarness is ZamaEthereumConfig, WheelScoring {
         for (uint8 i = 0; i < count; i++) _keep(bots ? _drawBotPick() : _drawSlot());
     }
 
-    /// @notice Maps plaintext random pairs (r1s[i], r2s[i]) to bot picks with the game's code, on trivially
-    ///         encrypted inputs, so a test can check the exact mapping at chosen values.
-    function botPicksFrom(uint16[] calldata r1s, uint16[] calldata r2s) external {
-        delete _draws;
-        for (uint256 i = 0; i < r1s.length; i++) _keep(_botPickFrom(FHE.asEuint16(r1s[i]), FHE.asEuint16(r2s[i])));
-    }
-
-    /// @notice Draws the two randoms of one bot pick, exactly as _drawBotPick does, and keeps their handles.
-    function botRandoms() external {
-        (euint16 r1, euint16 r2) = _botRandoms();
-        FHE.allowThis(r1);
-        FHE.allowThis(r2);
-        FHE.allow(r1, msg.sender);
-        FHE.allow(r2, msg.sender);
-        _randoms = [FHE.toBytes32(r1), FHE.toBytes32(r2)];
-    }
-
-    function randoms() external view returns (bytes32[2] memory) {
-        return _randoms;
-    }
-
     /// @notice Fixes the randoms behind the ball and the bot picks (on = false goes back to real randomness), so a
-    ///         test can check that the ball uses the uniform mapping and bots use the bot mapping.
-    function fixRandoms(bool on, uint16 ball, uint16 r1, uint16 r2) external {
+    ///         test can check that the ball and the bots both use the uniform mapping.
+    function fixRandoms(bool on, uint16 ball, uint16 bot) external {
         _fixed = on;
-        _fixedRandoms = [ball, r1, r2];
+        _fixedRandoms = [ball, bot];
     }
 
     function _ballRandom() internal override returns (euint16) {
@@ -65,9 +43,9 @@ contract WheelHarness is ZamaEthereumConfig, WheelScoring {
         return FHE.asEuint16(_fixedRandoms[0]);
     }
 
-    function _botRandoms() internal override returns (euint16, euint16) {
-        if (!_fixed) return super._botRandoms();
-        return (FHE.asEuint16(_fixedRandoms[1]), FHE.asEuint16(_fixedRandoms[2]));
+    function _botRandom() internal override returns (euint16) {
+        if (!_fixed) return super._botRandom();
+        return FHE.asEuint16(_fixedRandoms[1]);
     }
 
     function _keep(euint8 s) private {

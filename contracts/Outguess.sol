@@ -24,8 +24,7 @@ import {WheelScoring} from "./WheelScoring.sol";
 ///
 ///         House bots fill every round up to 7 players, and at least 3 bots sit in every round however many humans
 ///         join. Their picks are drawn with the same FHE randomness, so nobody, not even the deployer, knows what
-///         they played. Bots have a small, published preference for slots 3 and 7 (10.8% each, every other slot
-///         9.8%, see WheelScoring), so outguessing them is a real choice; the ball itself stays uniform.
+///         they played. Bots pick every slot with the same chance, exactly like the ball (see WheelScoring).
 ///         Someone who controls every other human seat knows those seats' points, so from the public
 ///         total they learn the sum of one player's points and the bots' points. That reveals the player's points
 ///         exactly only when the player and all bots scored 0 (about 1 round in 16 with 3 bots) or all hit a
@@ -353,8 +352,8 @@ contract Outguess is ZamaEthereumConfig, Ownable, WheelScoring {
         Round storage r = _rounds[roundId];
         Entry[] storage list = _entries[roundId];
 
-        // House bots fill the crowd up to MIN_CROWD, with FHE-random picks nobody can read (with the small,
-        // published lean to 3 and 7 of _drawBotPick). At least MIN_BOTS always join: otherwise sybil seats (even
+        // House bots fill the crowd up to MIN_CROWD, with uniform FHE-random picks nobody can read
+        // (_drawBotPick). At least MIN_BOTS always join: otherwise sybil seats (even
         // unfunded ones, which always score 0) could replace every bot, and the public total points would equal
         // the one real player's points.
         uint8 bots = r.humans < MIN_CROWD ? MIN_CROWD - r.humans : 0;

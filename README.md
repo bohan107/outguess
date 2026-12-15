@@ -13,12 +13,12 @@ split by how close you get, built with Zama's open-source FHEVM and deployed on 
 - **Play:** <https://outguess.games/> (Sepolia, needs a browser wallet)
 - **Contracts (Sepolia):**
   - Outguess
-    [`0x72f06560072c2B93a70b3019F7cDA770b8fE705B`](https://eth-sepolia.blockscout.com/address/0x72f06560072c2B93a70b3019F7cDA770b8fE705B?tab=contract)
+    [`0xB7F8f20b0701173e6800b59f109510e6bbbBDEf8`](https://eth-sepolia.blockscout.com/address/0xB7F8f20b0701173e6800b59f109510e6bbbBDEf8?tab=contract)
   - cCHIP (ERC-7984)
-    [`0xd8D79a205210482B047b8bE8cED83c12681A421C`](https://eth-sepolia.blockscout.com/address/0xd8D79a205210482B047b8bE8cED83c12681A421C?tab=contract)
-  - Source verified on [Sourcify](https://repo.sourcify.dev/11155111/0x72f06560072c2B93a70b3019F7cDA770b8fE705B), shown
+    [`0x7db906A30a37399558B2e7B93E447a5D0613602b`](https://eth-sepolia.blockscout.com/address/0x7db906A30a37399558B2e7B93E447a5D0613602b?tab=contract)
+  - Source verified on [Sourcify](https://repo.sourcify.dev/11155111/0xB7F8f20b0701173e6800b59f109510e6bbbBDEf8), shown
     on Blockscout. Transactions are also on
-    [Etherscan](https://sepolia.etherscan.io/address/0x72f06560072c2B93a70b3019F7cDA770b8fE705B).
+    [Etherscan](https://sepolia.etherscan.io/address/0xB7F8f20b0701173e6800b59f109510e6bbbBDEf8).
 - An independent entry to the Zama Developer Program, Mainnet Season 5: Confidential Gaming
 
 ## Play in one minute
@@ -76,9 +76,9 @@ Example: you and 6 bots, a pot of 70. The ball lands on **3** (RED). A bot on 3 
 scores 2, a bot on 9 scores 1 (four slots away around the wheel), and the three bots on even slots score 0. Total 9
 points, so one point is worth 70 / 9 ≈ 7.78: the bullseye takes 31.1, you take 15.6.
 
-**Solo:** play any time against 6 house bots, which lean a little toward 3 and 7 (see [Why a wheel](#why-a-wheel)).
-**Live:** a 5-minute round anyone can join (up to 13 people), everyone sharing one pot. With real people, picking the
-colour and the slots others avoid pays more, and nobody can see what anyone picked.
+**Solo:** play any time against 6 house bots, which pick every slot with the same chance, just like the ball. **Live:**
+a 5-minute round anyone can join (up to 13 people), everyone sharing one pot. With real people, picking the colour and
+the slots others avoid pays more, and nobody can see what anyone picked.
 
 ### Why a wheel
 
@@ -88,15 +88,10 @@ ball is equally likely to land on any slot, so no slot is luckier for the ball. 
 combinations on ciphertexts.
 
 What makes a pick better or worse is the crowd: the pot is split by points, so you keep more when fewer others score
-near the ball. In live rounds the crowd is other people, and outguessing them is the real game. In solo rounds the crowd
-is 6 house bots, and they lean a little toward 3 and 7: **10.8% each, 9.8% for every other slot**. Each bot draws two
-random 16-bit numbers, `r1` and `r2`. If `r2 < BOT_FAVOURITE_CUT` (1312 of 65536, about 2%), the bot picks a favourite:
-`BOT_FAVOURITE_EVEN` = 3 when `r2` is even, `BOT_FAVOURITE_ODD` = 7 when it is odd. Otherwise it picks a uniform slot
-from `r1`, exactly like the ball. Both favourites are RED, so in solo a GREEN pick, away from the bots, shares the pot
-with fewer bot points. Computed exactly from these rules, a GREEN pick gets back about 10.2 cCHIP per 10 staked on
-average, a RED pick about 9.8. The lean is public in the verified contract code
-([`WheelScoring.sol`](contracts/WheelScoring.sol)); the bot picks themselves stay encrypted and are never revealed. The
-bots in live rounds (at least 3) have the same lean.
+near the ball. In live rounds the crowd is other people, and outguessing them is the real game. House bots, in solo
+rounds and in live rounds (at least 3), are as fair as the ball: each one picks a slot from its own onchain FHE random,
+with exactly the same mapping as the ball, so in solo every slot gives the same expected return (up to the mapping's
+rounding bias, below 0.02%). The bot picks stay encrypted and are never revealed.
 
 ## Why this needs FHE
 
@@ -133,12 +128,12 @@ through the contract code that computed it (source verified on Sourcify and show
 100 pick/ball pairs).
 
 House bots fill every round up to 7 players, and **at least 3 bots sit in every round**, however many humans join. Their
-picks use the same FHE randomness (with the small, public lean toward 3 and 7), so nobody knows what they picked either.
-That matters for privacy: the public total is the sum of everyone's points, and without bots one person controlling
-every other seat (even with unfunded sybil entries) could read a lone player's points straight off the total. With 3
-unknown bot scores inside it, they learn only the sum of that player's points and the bots' points. That reveals the
-player's points exactly only when the player and all bots scored 0 (about 1 round in 16) or all hit a bullseye;
-otherwise it only narrows them statistically.
+picks use the same uniform FHE randomness as the ball, so nobody knows what they picked either. That matters for
+privacy: the public total is the sum of everyone's points, and without bots one person controlling every other seat
+(even with unfunded sybil entries) could read a lone player's points straight off the total. With 3 unknown bot scores
+inside it, they learn only the sum of that player's points and the bots' points. That reveals the player's points
+exactly only when the player and all bots scored 0 (about 1 round in 16) or all hit a bullseye; otherwise it only
+narrows them statistically.
 
 ### Check the ACL yourself (no wallet, zero gas)
 
@@ -174,7 +169,7 @@ KMS enforces) and refuses both: the pick is not public, and your address is not 
 Solo (one tx to play, one tx to settle)
   browser: encrypt pick ──► playSolo(pick, proof)
                               ├─ stake 10 cCHIP (ERC-7984 confidentialTransferFrom)
-                              ├─ add 6 bots with FHE-random picks (a small lean to 3 and 7)
+                              ├─ add 6 bots with uniform FHE-random picks
                               ├─ drop an encrypted ball (FHE.randEuint16)
                               ├─ score every pick on ciphertexts (lookup table, see below)
                               └─ mark ball + total points publicly decryptable
@@ -191,8 +186,8 @@ Live (anyone can join for 5 minutes, then anyone can close; the 13th join closes
 
 - [`contracts/Outguess.sol`](contracts/Outguess.sol): the game (solo and live rounds, staking, scoring, settlement,
   encrypted payouts).
-- [`contracts/WheelScoring.sol`](contracts/WheelScoring.sol): the encrypted wheel maths (points lookup, random slot, bot
-  picks with their published lean to 3 and 7).
+- [`contracts/WheelScoring.sol`](contracts/WheelScoring.sol): the encrypted wheel maths (points lookup, the random slot
+  used by the ball and by every bot).
 - [`contracts/Chip.sol`](contracts/Chip.sol): `cCHIP`, a play-money ERC-7984 confidential token (OpenZeppelin
   Confidential Contracts). The faucet gives 100 cCHIP per hour and, for one-click onboarding, authorizes the game as
   operator. The game is the minter so it can stake for house bots.
@@ -208,9 +203,8 @@ points = (POINTS_LUT >> 3u) & mask        // mask = 7, or 0 if the stake never a
 
 `3·pick` is precomputed when the player joins and `3·(10 − ball)` once per round, so scoring one pick at close is a
 single encrypted add, shift and AND (about 0.33M HCU instead of about 0.9M for compare-and-select chains). The random
-slot is `floor(r · 10 / 2¹⁶) + 1` for a random 16-bit `r` (bias below 0.02%). The ball uses exactly this. A bot pick
-uses it too, except that a second random 16-bit number below `BOT_FAVOURITE_CUT` sends the bot to 3 or 7 (see
-[Why a wheel](#why-a-wheel)).
+slot is `floor(r · 10 / 2¹⁶) + 1` for a random 16-bit `r` (each slot gets 6553 or 6554 of the 65536 values, bias below
+0.02%). The ball and every bot pick use exactly this, each with its own random.
 
 ### FHE budget
 
@@ -219,8 +213,8 @@ depth:
 
 | Transaction                                      | HCU         | Depth      |
 | ------------------------------------------------ | ----------- | ---------- |
-| `playSolo` (join + 6 bots + ball + scoring)      | 9.9M (50%)  | 1.2M (24%) |
-| 13th `joinLive` (auto-close: 13 humans + 3 bots) | 11.5M (57%) | 1.3M (26%) |
+| `playSolo` (join + 6 bots + ball + scoring)      | 8.6M (43%)  | 1.2M (24%) |
+| 13th `joinLive` (auto-close: 13 humans + 3 bots) | 10.8M (54%) | 1.3M (26%) |
 
 ### Design notes and limits
 
@@ -326,14 +320,13 @@ own result.
 
 ## Tests
 
-`npm test` runs 29 tests on the FHEVM mock and prints gas and HCU usage. They cover:
+`npm test` runs 27 tests on the FHEVM mock and prints gas and HCU usage. They cover:
 
 - **Wheel maths:** every pick against every ball position (10 × 10) on ciphertexts; random ball slots and bot picks
-  always land in 1..10; a bot pick maps its two randoms exactly (a favourite, 3 or 7, below `BOT_FAVOURITE_CUT`,
-  otherwise the ball's uniform slot), which gives 10.8% for 3 and 7 and 9.8% for every other slot; the two randoms are
-  separate draws; with fixed randoms, the ball keeps the uniform slot while a bot leans to 3 or 7. The scripted-round
-  tests give bots and the ball separate scripts, so they also check that bots use the bot draw and the ball the uniform
-  draw.
+  always land in 1..10; every slot gets 6553 or 6554 of the 65536 randoms; with fixed randoms at both edges of every
+  slot, the contract maps them exactly, the ball from its own random and a bot from a different one (so a bot reusing
+  the ball's random would fail). The scripted-round tests give bots and the ball separate scripts, so they also check
+  that the game draws bots with the bot draw and the ball with the ball draw.
 - **cCHIP:** faucet amount and cooldown, the faucet authorizing the game as operator, the onchain disclaimer in both
   contracts, a minter that can be set only once, and only the game minting.
 - **Admin:** the live round length is bounded and owner-only.

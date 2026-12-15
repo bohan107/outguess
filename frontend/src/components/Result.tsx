@@ -96,8 +96,7 @@ export function Result({ round, mine, played, claimed, connected, decryptError, 
         })}
       </div>
       <div className="strip-note">
-        The wheel is a circle (10 sits next to 1) and the ball has no favourite slot. Only the bots lean a little toward
-        3 and 7.
+        The wheel is a circle (10 sits next to 1), and neither the ball nor the bots have a favourite slot.
       </div>
 
       <div className="result-grid">

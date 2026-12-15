@@ -87,6 +87,23 @@ async function retry(fn, label, attempts = 45, delay = 4000) {
   }
 }
 
+/**
+ * The round's reveal handles [ball, total points]. The read node can trail the node that mined the close and still
+ * return zero handles for a moment, so wait until both are set.
+ */
+async function revealHandlesOf(game, id) {
+  return retry(
+    async () => {
+      const hs = [...(await game.revealHandles(id))];
+      if (hs.length !== 2 || hs.some((h) => /^0x0+$/.test(h))) throw new Error("reveal handles not set yet");
+      return hs;
+    },
+    "reveal handles",
+    20,
+    3000,
+  );
+}
+
 async function roundIdFrom(game, rc) {
   for (const l of rc.logs) {
     try {
@@ -179,27 +196,51 @@ async function playOne(p, pick) {
     `  round #${id}: joined, 6 bots added, encrypted ball dropped and every pick scored in one tx, gas ${rc.gasUsed}`,
   );
 
-  const handles = await p.game.revealHandles(id);
-  const pub = await retry(() => p.sdk.decryption.decryptPublicValues([...handles]), "public decrypt");
+  await settleSolo(p, id, pick);
+}
+
+/** Reveal the ball with the KMS proof, settle and claim a closed round, then check the player's own points. */
+async function settleSolo(p, id, pick) {
+  const handles = await revealHandlesOf(p.game, id);
+  const pub = await retry(() => p.sdk.decryption.decryptPublicValues(handles), "public decrypt");
   log(`  KMS revealed [ball, total points]:`, Object.values(pub.clearValues).map(String).join(", "));
 
   const tx2 = await p.game.settleAndClaim(id, pub.abiEncodedClearValues, pub.decryptionProof);
   const rc2 = await tx2.wait();
   log(`  settleAndClaim tx ${tx2.hash}, gas ${rc2.gasUsed}`);
 
-  const r = await p.game.getRound(id);
+  // The read node can trail the one that mined the claim: wait until it shows the round settled.
+  const r = await retry(
+    async () => {
+      const v = await p.game.getRound(id);
+      if (Number(v.status) !== 3) throw new Error("round not settled yet on the read node");
+      return v;
+    },
+    "settled round",
+    20,
+    3000,
+  );
   const mine = await decryptMine(p, id);
   log(
     `  RESULT ball=${r.clearTarget} totalPoints=${r.clearPoints} pointValue=${Number(r.pointValue) / 1e6} refund=${r.refund}`,
   );
   log(`  MINE pick=${mine.pick} points=${mine.points} payout=${Number(mine.payout) / 1e6} cCHIP`);
-  checkPoints(p, Number(mine.points), POINTS(pick, Number(r.clearTarget)));
+  if (pick !== undefined && Number(mine.pick) !== pick)
+    throw new Error(`${p.tag}pick mismatch: got ${mine.pick}, want ${pick}`);
+  checkPoints(p, Number(mine.points), POINTS(Number(mine.pick), Number(r.clearTarget)));
 }
 
 async function playSoloRounds() {
   const p = makePlayer(accountIndex);
   log(`player ${p.wallet.address}, game ${gameDep.address}, chip ${chipDep.address}`);
   await setup(p);
+  // Finish solo rounds an earlier, interrupted run closed but never settled and claimed.
+  for (const id of (await p.game.unclaimedRounds(p.wallet.address)).map(Number)) {
+    const r = await p.game.getRound(id);
+    if (!r.solo || Number(r.status) < 2) continue;
+    log(`== round #${id} was left unclaimed by an earlier run: settling it now`);
+    await settleSolo(p, id);
+  }
   await playOne(p, 7); // RED
   await playOne(p, 4); // GREEN
   log(`cCHIP balance (decrypted): ${Number(await balance(p)) / 1e6}`);
@@ -359,7 +400,7 @@ async function playLiveRound() {
   let cleartexts = "0x";
   let proof = "0x";
   if (Number((await p0.game.getRound(id)).status) === 2) {
-    const handles = await p0.game.revealHandles(id);
+    const handles = await revealHandlesOf(p0.game, id);
     const pub = await retry(() => p0.sdk.decryption.decryptPublicValues([...handles]), "public decrypt");
     log(`KMS revealed [ball, total points]:`, Object.values(pub.clearValues).map(String).join(", "));
     cleartexts = pub.abiEncodedClearValues;
@@ -377,7 +418,17 @@ async function playLiveRound() {
     log(`${p.tag}settleAndClaim tx ${tx.hash}, gas ${rc.gasUsed}`);
   }
 
-  const r = await p0.game.getRound(id);
+  // The read node can trail the one that mined the claims: wait until it shows the round settled.
+  const r = await retry(
+    async () => {
+      const v = await p0.game.getRound(id);
+      if (Number(v.status) !== 3) throw new Error("round not settled yet on the read node");
+      return v;
+    },
+    "settled round",
+    20,
+    3000,
+  );
   log(
     `RESULT round #${id} humans=${r.humans} bots=${r.bots} ball=${r.clearTarget} totalPoints=${r.clearPoints} pointValue=${Number(r.pointValue) / 1e6} refund=${r.refund}`,
   );

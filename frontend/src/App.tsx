@@ -606,9 +606,8 @@ export default function App() {
             <div className="action">
               <h3>Solo vs the bots</h3>
               <p>
-                Instant round against 6 house bots whose picks come from onchain FHE randomness. Nobody, not even the
-                deployer, knows what they picked. The bots lean a little toward 3 and 7 (10.8% each, 9.8% for every
-                other slot), so a pick away from them shares the pot with fewer bot points on average.
+                Instant round against 6 house bots. Their picks come from onchain FHE randomness, every slot equally
+                likely, just like the ball. Nobody, not even the deployer, knows what they picked.
               </p>
               <button className="btn" disabled={busy || !deployed} onClick={startSolo}>
                 {pick === null ? "Pick a slot to play" : `Play ${pick} ${COLOUR_NAME[colourOf(pick)]}`}

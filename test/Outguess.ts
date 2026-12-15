@@ -15,17 +15,9 @@ function wheelPoints(pick: number, target: number): number {
   return d === 0 ? 4 : d === 2 ? 2 : d === 4 ? 1 : 0;
 }
 
-const BOT_FAVOURITE_CUT = 1312; // out of 65536
-
-/** The uniform slot of a 16-bit random, as the ball uses: floor(r * 10 / 2^16) + 1. */
+/** The uniform slot of a 16-bit random, as the ball and the bots use: floor(r * 10 / 2^16) + 1. */
 function uniformSlot(r: number): number {
   return Math.floor((r * 10) / 65536) + 1;
-}
-
-/** Reference implementation of a bot pick from two 16-bit randoms: a small lean to 3 (r2 even) and 7 (r2 odd). */
-function botPick(r1: number, r2: number): number {
-  if (r2 < BOT_FAVOURITE_CUT) return r2 % 2 === 0 ? 3 : 7;
-  return uniformSlot(r1);
 }
 
 /** HCU use of a transaction, checked against the FHEVM limits (20M per tx, 5M depth). */
@@ -163,70 +155,30 @@ describe("Outguess", function () {
       });
     }
 
-    it("maps two randoms to a bot pick exactly: about 2% favourite (3 or 7), otherwise the ball's uniform slot", async function () {
+    it("maps randoms to slots uniformly, the ball and each bot from its own random", async function () {
       const alice = signers[1];
-      expect(await harness.BOT_FAVOURITE_CUT()).to.eq(BigInt(BOT_FAVOURITE_CUT));
-      expect(await harness.BOT_FAVOURITE_EVEN()).to.eq(3n);
-      expect(await harness.BOT_FAVOURITE_ODD()).to.eq(7n);
+      // Reference: every slot gets 6553 or 6554 of the 65536 randoms.
+      const count = Array(11).fill(0);
+      for (let r = 0; r < 65536; r++) count[uniformSlot(r)]++;
+      for (let s = 1; s <= 10; s++) expect(count[s], `slot ${s}`).to.be.within(6553, 6554);
 
-      // r1 values at the edges of the uniform slots (6553 -> 1, 6554 -> 2, ...), and r2 at the edges of the cut.
-      const r1s = [0, 6553, 6554, 13107, 13108, 19660, 19661, 32767, 32768, 58982, 58983, 65535];
-      const r2s = [0, 1, 2, 3, 1310, 1311, 1312, 1313, 40000, 65534, 65535];
-      expect(r1s.map(uniformSlot)).to.deep.eq([1, 1, 2, 2, 3, 3, 4, 5, 6, 9, 10, 10]);
-      for (const r2 of r2s) {
-        await (await harness.connect(alice).botPicksFrom(r1s, Array(r1s.length).fill(r2))).wait();
-        const handles = await harness.draws();
-        const got: number[] = [];
-        for (const h of handles)
-          got.push(Number(await fhevm.userDecryptEuint(FhevmType.euint8, h, harnessAddr, alice)));
-        const want = r1s.map((r1) => botPick(r1, r2));
-        expect(got, `r2 = ${r2}`).to.deep.eq(want);
-        if (r2 < BOT_FAVOURITE_CUT) expect(want).to.deep.eq(Array(r1s.length).fill(r2 % 2 === 0 ? 3 : 7));
-        else expect(want).to.deep.eq(r1s.map(uniformSlot));
-      }
-
-      // Exact chances of a bot pick from the reference mapping: 3 and 7 about 10.8%, every other slot about 9.8%.
-      const uniformCount = Array(11).fill(0);
-      for (let r = 0; r < 65536; r++) uniformCount[uniformSlot(r)]++;
-      for (let s = 1; s <= 10; s++) {
-        const favourite = s === 3 || s === 7 ? (BOT_FAVOURITE_CUT / 2) * 65536 : 0;
-        const p = ((65536 - BOT_FAVOURITE_CUT) * uniformCount[s] + favourite) / 2 ** 32;
-        expect(Math.abs(p - (favourite ? 0.108 : 0.098)), `slot ${s}`).to.be.below(0.00002);
-      }
-    });
-
-    it("draws the ball with the uniform mapping and bot picks with the bot mapping", async function () {
-      const alice = signers[1];
-      // [ball random, bot r1, bot r2] -> [ball, bot pick]. With r2 below the cut the bot leans to 3 or 7 while the
-      // ball keeps the uniform slot of its own random, so a ball drawn with the bot code would fail here.
-      const cases: [number, number, number, number, number][] = [
-        [0, 0, 0, 1, 3],
-        [30000, 30000, 1311, uniformSlot(30000), 7],
-        [65535, 65535, 65535, 10, 10],
-        [13108, 40000, 1312, 3, uniformSlot(40000)],
-      ];
-      for (const [b, r1, r2, wantBall, wantBot] of cases) {
-        await (await harness.fixRandoms(true, b, r1, r2)).wait();
+      // Onchain: both edges of every slot's range, so the contract itself pins all 10 ranges. The bot gets a different
+      // random from the ball (65535 - r), so a bot that reused the ball's random, or the other way round, would fail.
+      const rs: number[] = [];
+      for (let k = 0; k < 10; k++) rs.push(Math.ceil((k * 65536) / 10), Math.ceil(((k + 1) * 65536) / 10) - 1);
+      expect(rs.map(uniformSlot)).to.deep.eq([1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10]);
+      for (const r of rs) {
+        const bot = 65535 - r;
+        await (await harness.fixRandoms(true, r, bot)).wait();
         const got: number[] = [];
         for (const bots of [false, true]) {
           await (await harness.connect(alice).draw(1, bots)).wait();
           const [h] = await harness.draws();
           got.push(Number(await fhevm.userDecryptEuint(FhevmType.euint8, h, harnessAddr, alice)));
         }
-        expect(got, `randoms ${b}, ${r1}, ${r2}`).to.deep.eq([wantBall, wantBot]);
-        expect(wantBot).to.eq(botPick(r1, r2));
+        expect(got, `ball random ${r}, bot random ${bot}`).to.deep.eq([uniformSlot(r), uniformSlot(bot)]);
       }
-      await (await harness.fixRandoms(false, 0, 0, 0)).wait();
-    });
-
-    it("draws a bot pick from two separate randoms", async function () {
-      const alice = signers[1];
-      await (await harness.connect(alice).botRandoms()).wait();
-      const [h1, h2] = await harness.randoms();
-      // Two separate FHE.randEuint16() calls give two different ciphertexts (one random used twice would not).
-      expect(h1).to.not.eq(h2);
-      for (const h of [h1, h2])
-        expect(Number(await fhevm.userDecryptEuint(FhevmType.euint16, h, harnessAddr, alice))).to.be.within(0, 65535);
+      await (await harness.fixRandoms(false, 0, 0)).wait();
     });
   });
 
