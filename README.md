@@ -10,7 +10,7 @@ split by how close you get, built with Zama's open-source FHEVM and deployed on 
 >
 > Sepolia testnet only. cCHIP is free play money with no monetary value. See [Disclaimer](#disclaimer).
 
-- **Play:** <https://bohan107.github.io/outguess/> (Sepolia, needs a browser wallet)
+- **Play:** <https://outguess.games/> (Sepolia, needs a browser wallet)
 - **Contracts (Sepolia):**
   - Outguess
     [`0x72f06560072c2B93a70b3019F7cDA770b8fE705B`](https://eth-sepolia.blockscout.com/address/0x72f06560072c2B93a70b3019F7cDA770b8fE705B?tab=contract)
@@ -293,12 +293,12 @@ npm run dev              # uses the Sepolia deployment above; set the variables 
 | `VITE_CHIP_ADDRESS` | Optional. The cCHIP contract address. Default: the Sepolia deployment above.                                                                                                                                                              |
 | `VITE_READ_RPC`     | Optional. The Sepolia RPC used for every read (rounds, entries, ACL checks) and offered to the wallet if it does not know Sepolia yet. Default: `https://ethereum-sepolia-rpc.publicnode.com`. Transactions always go through the wallet. |
 
-Hosting: the live demo is GitHub Pages, served from the `gh-pages` branch, which holds the output of
-`cd frontend && npm run build` (`frontend/dist`). The build uses relative paths, so the same `dist` works under
-`/outguess/` and at a domain root. GitHub Pages cannot send the cross-origin isolation headers that let the FHE WASM use
-threads, so there the SDK encrypts on one thread (a little slower, same result).
-[`frontend/vercel.json`](frontend/vercel.json) sets those headers for a Vercel deployment, and `npm run dev` /
-`npm run preview` set them locally.
+Hosting: the live demo is GitHub Pages at <https://outguess.games/>, served from the `gh-pages` branch, which holds the
+output of `cd frontend && npm run build` (`frontend/dist`) plus the `CNAME` file that names the domain (keep it when you
+republish). The build uses relative paths, so the same `dist` works under `/outguess/` and at a domain root. GitHub
+Pages cannot send the cross-origin isolation headers that let the FHE WASM use threads, so there the SDK encrypts on one
+thread (a little slower, same result). [`frontend/vercel.json`](frontend/vercel.json) sets those headers for a Vercel
+deployment, and `npm run dev` / `npm run preview` set them locally.
 
 Deploy to Sepolia:
 
