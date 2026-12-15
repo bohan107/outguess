@@ -10,7 +10,7 @@ split by how close you get, built with Zama's open-source FHEVM and deployed on 
 >
 > Sepolia testnet only. cCHIP is free play money with no monetary value. See [Disclaimer](#disclaimer).
 
-- **Play:** <https://bohanxu-collab.github.io/outguess/> (Sepolia, needs a browser wallet)
+- **Play:** <https://bohan107.github.io/outguess/> (Sepolia, needs a browser wallet)
 - **Contracts (Sepolia):**
   - Outguess
     [`0x72f06560072c2B93a70b3019F7cDA770b8fE705B`](https://eth-sepolia.blockscout.com/address/0x72f06560072c2B93a70b3019F7cDA770b8fE705B?tab=contract)
